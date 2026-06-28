@@ -31,13 +31,43 @@ ai-task-risk-analyzer/
 │   └── main.py                   # FastAPI wrapper (POST /analyze)
 ├── backend/tests/                # pytest suite
 ├── frontend/index.html           # Alpine.js single-page UI (no build step)
-└── mcp_server/server.py          # MCP wrapper around analyze_task()
+├── mcp_server/server.py          # MCP wrapper around analyze_task()
+├── Dockerfile                    # backend image (API + frontend)
+└── docker-compose.yml            # backend + Jaeger, one command up
 ```
 
 **Key rule:** all analysis logic lives in `backend/app/analyzer.py`. FastAPI and the
 MCP server are thin wrappers that call the same `analyze_task()` — no duplication.
 
-## Setup
+## Quick start with Docker (recommended)
+
+Runs the API, web UI and **Jaeger** tracing with a single command. Requires
+[Docker Desktop](https://www.docker.com/products/docker-desktop/) to be installed
+and running.
+
+```bat
+docker compose up --build
+```
+
+Then open:
+
+- **Web UI + API**: http://localhost:8000/
+- **API docs**: http://localhost:8000/docs
+- **Jaeger UI**: http://localhost:16686/ (search for service `ai-task-risk-analyzer`)
+
+The backend is wired to Jaeger via `OTEL_EXPORTER_OTLP_ENDPOINT`, so every request
+shows up as a distributed trace in the Jaeger UI.
+
+Stop and remove the containers:
+
+```bat
+docker compose down
+```
+
+> Re-run `docker compose up --build` after changing code or dependencies, since the
+> source is baked into the image at build time.
+
+## Local setup (without Docker)
 
 ```bat
 python -m venv .venv
@@ -63,6 +93,39 @@ Each request emits an OpenTelemetry trace to the console, with a child
 set OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317
 .venv\Scripts\python.exe -m uvicorn backend.app.main:app
 ```
+
+## How to use
+
+### Web UI
+
+Open http://localhost:8000/, paste an engineering task description, and submit. The
+page renders the risk level and score, clarifying questions, the implementation plan,
+suggested tests and a PR checklist.
+
+### HTTP API
+
+Send a `POST /analyze` request with a JSON body containing the `task` text:
+
+```bat
+curl -X POST http://localhost:8000/analyze ^
+  -H "Content-Type: application/json" ^
+  -d "{\"task\": \"Add OAuth login and store refresh tokens in the database\"}"
+```
+
+Response shape:
+
+```json
+{
+  "risk_level": "high",
+  "risk_score": 72,
+  "unclear_questions": ["..."],
+  "implementation_plan": ["..."],
+  "suggested_tests": ["..."],
+  "pr_checklist": ["..."]
+}
+```
+
+Explore and try endpoints interactively at http://localhost:8000/docs.
 
 ## Run the tests
 
