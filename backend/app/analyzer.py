@@ -11,12 +11,14 @@ from .models import AnalyzeResponse, RiskLevel
 tracer = trace.get_tracer(__name__)
 
 # Keywords that raise the risk score (weight per category).
+# Use root/stem forms so that e.g. "migrate" matches "migration" patterns.
 _RISK_KEYWORDS: dict[str, int] = {
     # security-sensitive
     "auth": 20, "oauth": 20, "password": 20, "token": 15, "encrypt": 15,
     "permission": 15, "secret": 20,
-    # data / persistence
-    "database": 10, "migration": 20, "schema": 15, "delete": 15, "drop": 25,
+    # data / persistence — include verb stems so "migrate" matches like "migration"
+    "database": 10, "migrat": 20, "schema": 15, "delete": 15, "drop": 25,
+    "alter table": 20, "column": 10, "index": 8, "backfill": 15, "seed": 8,
     # integration / external
     "payment": 25, "api": 8, "webhook": 10, "third-party": 12, "integration": 10,
     # concurrency / scale
@@ -58,7 +60,7 @@ def _build_questions(task: str, matched: list[str]) -> list[str]:
     questions: list[str] = []
     if any(k in matched for k in ("auth", "oauth", "token", "secret", "password")):
         questions.append("Which auth provider/flow is required, and where are secrets stored?")
-    if any(k in matched for k in ("database", "migration", "schema", "drop", "delete")):
+    if any(k in matched for k in ("database", "migrat", "schema", "drop", "delete", "alter table", "column", "backfill")):
         questions.append("Is a data migration needed, and what is the rollback plan?")
     if any(k in matched for k in ("payment", "third-party", "webhook", "integration")):
         questions.append("Which external service and version is the integration target?")
@@ -76,7 +78,7 @@ def _build_questions(task: str, matched: list[str]) -> list[str]:
 def _build_plan(level: RiskLevel, matched: list[str]) -> list[str]:
     plan = ["Clarify open questions and confirm acceptance criteria.",
             "Break the task into small, reviewable units."]
-    if any(k in matched for k in ("database", "migration", "schema")):
+    if any(k in matched for k in ("database", "migrat", "schema", "alter table", "column", "backfill")):
         plan.append("Design schema/migration with a forward and rollback path.")
     if any(k in matched for k in ("auth", "oauth", "token", "secret")):
         plan.append("Implement auth using vetted libraries; keep secrets in config/vault.")
@@ -95,7 +97,7 @@ def _build_tests(matched: list[str]) -> list[str]:
              "Error-handling test for invalid or missing input."]
     if any(k in matched for k in ("auth", "oauth", "token", "permission")):
         tests.append("Unauthorized and expired-credential access tests.")
-    if any(k in matched for k in ("database", "migration", "schema", "delete")):
+    if any(k in matched for k in ("database", "migrat", "schema", "delete", "column", "backfill")):
         tests.append("Migration up/down and data-integrity test.")
     if any(k in matched for k in ("async", "concurrency", "race", "queue")):
         tests.append("Concurrency test for race conditions / idempotency.")
